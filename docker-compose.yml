@@ -1,0 +1,48 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-demo
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: demo
+      RABBITMQ_DEFAULT_PASS: demo
+      RABBITMQ_DEFAULT_VHOST: /
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  consumer:
+    build: .
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_URL: amqp://demo:demo@rabbitmq:5672/
+      CONSUMER_WORKERS: 8
+      CONSUMER_PREFETCH: 32
+      MAX_RETRIES: 3
+      RETRY_DELAY_MS: 1000
+    command: ["-m", "rabbitmq_demo.consumer", "--workers", "8", "--prefetch", "32"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "rabbitmq_demo.consumer", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  producer:
+    build: .
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_URL: amqp://demo:demo@rabbitmq:5672/
+      PRODUCER_CONCURRENCY: 25
+    command: ["-m", "rabbitmq_demo.producer", "--count", "1000", "--concurrency", "25"]
+    restart: "no"
+
